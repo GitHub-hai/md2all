@@ -1,0 +1,124 @@
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  # ── Linux ──────────────────────────────────────────────
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装系统依赖
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq patchelf \
+            libnspr4 libnss3 libatk-bridge2.0-0 \
+            libdrm2 libxkbcommon0 libgbm1 libcups2
+
+      - name: 安装 Python 依赖
+        run: |
+          pip install nuitka
+          pip install markdown weasyprint python-docx playwright pygments
+
+      - name: 编译
+        run: |
+          python3 -m nuitka --standalone \
+            --output-dir=dist --output-filename=md2all \
+            --include-package=md2all,markdown,weasyprint,docx,playwright,pygments,yaml,cffi,lxml,tinycss2,PIL,pyphen,greenlet,webencodings,cssselect2,pydyf,tinyhtml5 \
+            --assume-yes-for-downloads \
+            md2all/cli.py
+
+      - name: 打包
+        run: |
+          cd dist/md2all.dist
+          tar czf ../../md2all-linux-x86_64.tar.gz .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: md2all-linux-x86_64
+          path: md2all-linux-x86_64.tar.gz
+
+  # ── macOS ──────────────────────────────────────────────
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Python 依赖
+        run: |
+          pip install nuitka
+          pip install markdown weasyprint python-docx playwright pygments
+
+      - name: 编译
+        run: |
+          python3 -m nuitka --standalone \
+            --output-dir=dist --output-filename=md2all \
+            --include-package=md2all,markdown,weasyprint,docx,playwright,pygments,yaml,cffi,lxml,tinycss2,PIL,pyphen,greenlet,webencodings,cssselect2,pydyf,tinyhtml5 \
+            --assume-yes-for-downloads \
+            md2all/cli.py
+
+      - name: 打包
+        run: |
+          cd dist/md2all.dist
+          tar czf ../../md2all-macos-x86_64.tar.gz .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: md2all-macos-x86_64
+          path: md2all-macos-x86_64.tar.gz
+
+  # ── Windows ────────────────────────────────────────────
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 Python 依赖
+        run: |
+          pip install nuitka
+          pip install markdown weasyprint python-docx playwright pygments
+
+      - name: 编译
+        shell: cmd
+        run: |
+          python -m nuitka --standalone ^
+            --output-dir=dist --output-filename=md2all ^
+            --include-package=md2all,markdown,weasyprint,docx,playwright,pygments,yaml,cffi,lxml,tinycss2,PIL,pyphen,greenlet,webencodings,cssselect2,pydyf,tinyhtml5 ^
+            --assume-yes-for-downloads ^
+            md2all/cli.py
+
+      - name: 打包
+        shell: bash
+        run: |
+          cd dist/md2all.dist
+          7z a -tzip ../../md2all-windows-x86_64.zip .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: md2all-windows-x86_64
+          path: md2all-windows-x86_64.zip
+
+  # ── Release ────────────────────────────────────────────
+  release:
+    needs: [linux, macos, windows]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: md2all-*
+          path: release/
+          merge-multiple: true
+
+      - name: 创建 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true
